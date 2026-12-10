@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#090d16" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="BTC FlowBot" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%23090d16'/%3E%3Crect x='4' y='4' width='120' height='120' rx='24' fill='none' stroke='%2322d3ee' stroke-opacity='0.35' stroke-width='4'/%3E%3Cpath d='M22 82 L44 58 L60 70 L84 38 L106 50' fill='none' stroke='%2310b981' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='84' cy='38' r='6' fill='%23fbbf24'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%23090d16'/%3E%3Crect x='4' y='4' width='120' height='120' rx='24' fill='none' stroke='%2322d3ee' stroke-opacity='0.35' stroke-width='4'/%3E%3Cpath d='M22 82 L44 58 L60 70 L84 38 L106 50' fill='none' stroke='%2310b981' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='84' cy='38' r='6' fill='%23fbbf24'/%3E%3C/svg%3E" />
+  <title>BTC FlowBot — Bitcoin Order-Flow & High-Confidence Signal Monitor</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #090d16;
+      color: #e5e7eb;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .font-mono-num {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    /* Custom scrollbar for trade tape and logs */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #111827; }
+    ::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #4b5563; }
+
+    @keyframes pulse-ring {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.45); }
+      70% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+    @keyframes pulse-ring-red {
+      0% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.45); }
+      70% { box-shadow: 0 0 0 10px rgba(244, 63, 94, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0); }
+    }
+    .call-glow-up { animation: pulse-ring 1.8s infinite; }
+    .call-glow-down { animation: pulse-ring-red 1.8s infinite; }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+  <div class="max-w-7xl mx-auto px-3 sm:px-5 py-4 space-y-4">
+
+    <!-- Top Navigation & Control Bar -->
+    <header class="bg-gray-900/90 border border-gray-800 rounded-xl p-3 sm:p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-amber-500/20 to-cyan-500/20 border border-amber-500/30 flex items-center justify-center shrink-0">
+            <i data-lucide="activity" class="w-5 h-5 text-amber-400"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-base sm:text-lg font-bold text-white tracking-tight">BTC FlowBot</h1>
+              <span id="dataSourceBadge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                <span id="statusDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span id="statusText">Connecting...</span>
+              </span>
+            </div>
+            <p class="text-xs text-gray-400">Real-Time Order Flow, Buyer/Seller Pressure &amp; 85%+ Confidence Signals</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="inline-flex rounded-lg bg-gray-950 p-0.5 border border-gray-800">
+          <button id="modeLiveBtn" type="button" class="px-2.5 py-1.5 text-xs font-medium rounded-md transition bg-cyan-600 text-white">Live API</button>
+          <button id="modeSimBtn" type="button" class="px-2.5 py-1.5 text-xs font-medium rounded-md transition text-gray-400 hover:text-white">Simulated</button>
+        </div>
+
+        <select id="pollIntervalSelect" aria-label="Polling Interval" class="bg-gray-950 border border-gray-800 text-gray-200 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-cyan-500">
+          <option value="3000">Poll: 3s</option>
+          <option value="5000" selected>Poll: 5s</option>
+          <option value="10000">Poll: 10s</option>
+        </select>
+
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-purple-500/15 text-purple-300 border border-purple-500/30">
+          <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+          <span>15m Market</span>
+        </span>
+
+        <button id="pauseBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 transition">
+          <i data-lucide="pause" class="w-3.5 h-3.5"></i>
+          <span>Pause</span>
+        </button>
+
+        <button id="soundBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700 transition" title="Toggle 85%+ signal chime">
+          <i data-lucide="volume-x" class="w-3.5 h-3.5"></i>
+          <span>Muted</span>
+        </button>
+
+        <button id="refreshNowBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30 transition">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          <span>Scan</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Primary Signal Call Banner + Live Price Strip -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- Live Price & Market Stats -->
+      <div class="lg:col-span-5 bg-gray-900/90 border border-gray-800 rounded-xl p-4 flex flex-col justify-between gap-4">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span class="text-xs uppercase tracking-wider text-gray-400 font-semibold">BTC / USD Spot</span>
+            <div class="flex items-baseline gap-2.5 mt-1">
+              <span id="btcPrice" class="text-3xl sm:text-4xl font-bold text-white font-mono-num">$47,457.08</span>
+              <span id="btcChange" class="text-sm font-semibold font-mono-num px-2 py-0.5 rounded bg-rose-500/15 text-rose-400">-5.88%</span>
+            </div>
+          </div>
+          <div class="text-right">
+            <span class="text-[11px] text-gray-400 block">Last Scan</span>
+            <span id="lastUpdated" class="text-xs font-mono-num text-gray-300">--:--:--</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 pt-3 border-t border-gray-800/80">
+          <div>
+            <span class="text-[11px] text-gray-400 block">Spread</span>
+            <span id="spreadValue" class="text-sm font-semibold font-mono-num text-gray-200">$1.20</span>
+          </div>
+          <div>
+            <span class="text-[11px] text-gray-400 block">RSI (14)</span>
+            <span id="rsiValue" class="text-sm font-semibold font-mono-num text-amber-400">44.2</span>
+          </div>
+          <div>
+            <span class="text-[11px] text-gray-400 block">EMA 9 / 21</span>
+            <span id="emaBiasValue" class="text-sm font-semibold font-mono-num text-gray-200">Neutral</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- High-Confidence Call Engine Banner -->
+      <div id="signalCard" class="lg:col-span-7 bg-gray-900/90 border border-gray-800 rounded-xl p-4 flex flex-col justify-between gap-3 transition-all duration-300">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div id="signalIconWrap" class="w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
+              <i data-lucide="radar" class="w-6 h-6 text-amber-400"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs uppercase tracking-wider text-gray-400 font-semibold">Bot Call Status</span>
+                <span id="thresholdBadge" class="text-[11px] px-2 py-0.5 rounded bg-gray-800 text-gray-300 font-mono-num">Min Threshold: 85%</span>
+              </div>
+              <h2 id="signalHeadline" class="text-xl sm:text-2xl font-bold text-amber-300 mt-0.5">WAIT — Monitoring Flow</h2>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-4 sm:text-right">
+            <div>
+              <span class="text-xs text-gray-400 block">Confidence</span>
+              <span id="confidencePct" class="text-3xl font-bold font-mono-num text-white">62%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Confidence Progress Bar & Threshold Slider -->
+        <div class="space-y-2">
+          <div class="relative w-full h-3 bg-gray-950 rounded-full overflow-hidden border border-gray-800">
+            <div id="confidenceBar" class="h-full bg-amber-400 transition-all duration-500 rounded-full" style="width: 62%"></div>
+            <div id="thresholdMarker" class="absolute top-0 bottom-0 w-0.5 bg-white/90 z-10" style="left: 85%" title="Call Threshold"></div>
+          </div>
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-gray-400">
+            <p id="signalSubtext" class="text-gray-300">Waiting for buyer/seller imbalance and momentum to align above 85%.</p>
+            <div class="flex items-center gap-2 shrink-0">
+              <label for="thresholdSlider" class="text-gray-400">Call Trigger:</label>
+              <input id="thresholdSlider" type="range" min="60" max="95" step="1" value="85" class="w-24 accent-cyan-500 cursor-pointer" />
+              <span id="thresholdLabel" class="font-mono-num text-cyan-300 font-semibold w-9 text-right">85%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Charts & Buyer/Seller Flow Grid -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- Price + EMA + Signal Chart -->
+      <div class="lg:col-span-8 bg-gray-900/90 border border-gray-800 rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-semibold text-white">Price Action, EMA Trend &amp; Triggered Calls</h3>
+            <p class="text-xs text-gray-400">15-minute market candles with EMA(9), EMA(21) &amp; dynamic structure</p>
+          </div>
+          <div class="flex items-center gap-3 text-xs flex-wrap">
+            <span class="inline-flex items-center gap-1 text-emerald-400"><span class="w-2 h-2.5 bg-emerald-400 rounded-sm inline-block"></span> Bull</span>
+            <span class="inline-flex items-center gap-1 text-rose-400"><span class="w-2 h-2.5 bg-rose-400 rounded-sm inline-block"></span> Bear</span>
+            <span class="inline-flex items-center gap-1 text-amber-400"><span class="w-2.5 h-0.5 bg-amber-400 inline-block"></span> EMA 9</span>
+            <span class="inline-flex items-center gap-1 text-purple-400"><span class="w-2.5 h-0.5 bg-purple-400 inline-block"></span> EMA 21</span>
+          </div>
+        </div>
+        <div class="relative h-72 w-full">
+          <canvas id="priceChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Buyer vs Seller Pressure & Next Market Prediction -->
+      <div class="lg:col-span-4 space-y-4">
+        <!-- Buyer vs Seller Flow Card -->
+        <div class="bg-gray-900/90 border border-gray-800 rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-white">Buyers vs. Sellers Flow</h3>
+            <span id="cvdBadge" class="text-xs font-mono-num px-2 py-0.5 rounded bg-gray-800 text-gray-300">CVD: 0.00 BTC</span>
+          </div>
+
+          <!-- Tug-of-war bar -->
+          <div>
+            <div class="flex justify-between text-xs font-mono-num mb-1">
+              <span class="text-emerald-400 font-semibold">Buyers <span id="buyPct">50%</span></span>
+              <span class="text-rose-400 font-semibold"><span id="sellPct">50%</span> Sellers</span>
+            </div>
+            <div class="w-full h-3.5 bg-rose-500/30 rounded-full overflow-hidden flex border border-gray-800">
+              <div id="buyBar" class="h-full bg-emerald-500 transition-all duration-500" style="width: 50%"></div>
+            </div>
+            <div class="flex justify-between text-[11px] font-mono-num text-gray-400 mt-1">
+              <span id="buyVolText">0.00 BTC</span>
+              <span id="sellVolText">0.00 BTC</span>
+            </div>
+          </div>
+
+          <!-- Order Book Imbalance -->
+          <div class="pt-2 border-t border-gray-800/80">
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-gray-300 font-medium">Order Book Depth (Top 15)</span>
+              <span id="bookImbalanceText" class="font-mono-num text-gray-300">0%</span>
+            </div>
+            <div class="w-full h-2.5 bg-rose-500/30 rounded-full overflow-hidden flex border border-gray-800">
+              <div id="bidBookBar" class="h-full bg-emerald-400 transition-all duration-500" style="width: 50%"></div>
+            </div>
+            <div class="flex justify-between text-[11px] font-mono-num text-gray-400 mt-1">
+              <span>Bids: <span id="bidDepthText" class="text-emerald-400">0.0 BTC</span></span>
+              <span>Asks: <span id="askDepthText" class="text-rose-400">0.0 BTC</span></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Next Market Prediction Card -->
+        <div class="bg-gray-900/90 border border-gray-800 rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-white">Next 15m Prediction</h3>
+            <span id="horizonBadge" class="text-xs font-mono-num px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">15m Window</span>
+          </div>
+
+          <!-- Flip Risk Meter -->
+          <div class="bg-gray-950 border border-gray-800 rounded-lg p-2.5 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] uppercase tracking-wider text-gray-400 font-semibold">15m Flip Risk</span>
+              <span id="flipRiskBadge" class="text-xs font-bold font-mono-num px-2 py-0.5 rounded bg-amber-500/15 text-amber-300">28% · MODERATE</span>
+            </div>
+            <div class="w-full h-2 bg-gray-900 rounded-full overflow-hidden border border-gray-800">
+              <div id="flipRiskBar" class="h-full bg-amber-400 transition-all duration-500 rounded-full" style="width: 28%"></div>
+            </div>
+            <p id="flipRiskReason" class="text-[11px] text-gray-400">Balanced order-book walls &amp; moderate chop.</p>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div class="bg-gray-950 border border-gray-800 rounded-lg p-2.5">
+              <span class="text-[11px] text-gray-400 block">Projected Target</span>
+              <span id="targetPrice" class="text-sm font-bold font-mono-num text-emerald-400">$47,620</span>
+            </div>
+            <div class="bg-gray-950 border border-gray-800 rounded-lg p-2.5">
+              <span class="text-[11px] text-gray-400 block">Invalidation Level</span>
+              <span id="stopPrice" class="text-sm font-bold font-mono-num text-rose-400">$47,290</span>
+            </div>
+            <div class="bg-gray-950 border border-gray-800 rounded-lg p-2.5">
+              <span class="text-[11px] text-gray-400 block">Dynamic Resistance</span>
+              <span id="resistancePrice" class="text-sm font-bold font-mono-num text-rose-300">$47,850</span>
+            </div>
+            <div class="bg-gray-950 border border-gray-800 rounded-lg p-2.5">
+              <span class="text-[11px] text-gray-400 block">Dynamic Support</span>
+              <span id="supportPrice" class="text-sm font-bold font-mono-num text-emerald-300">$47,180</span>
+            </div>
+          </div>
+
+          <!-- Factor Breakdown -->
+          <div class="space-y-1.5 pt-1">
+            <span class="text-[11px] uppercase tracking-wider text-gray-400 font-semibold">Signal Factor Weights</span>
+            <div id="factorBreakdown" class="space-y-1.5 text-xs"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Grid: Order Book + Live Trade Tape + Signal Call History -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- Order Book Snapshot -->
+      <div class="lg:col-span-4 bg-gray-900/90 border border-gray-800 rounded-xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-semibold text-white">Order Book (Bids vs Asks)</h3>
+          <span class="text-[11px] text-gray-400">Top 6 Levels</span>
+        </div>
+        <div class="grid grid-cols-2 gap-3 text-xs font-mono-num">
+          <div>
+            <div class="flex justify-between text-[11px] text-gray-400 pb-1 border-b border-gray-800">
+              <span>Bid Size</span>
+              <span>Price</span>
+            </div>
+            <div id="bidsList" class="divide-y divide-gray-800/50 mt-1"></div>
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] text-gray-400 pb-1 border-b border-gray-800">
+              <span>Price</span>
+              <span>Ask Size</span>
+            </div>
+            <div id="asksList" class="divide-y divide-gray-800/50 mt-1"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Trade Tape -->
+      <div class="lg:col-span-4 bg-gray-900/90 border border-gray-800 rounded-xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-semibold text-white">Live Trade Tape</h3>
+          <span class="text-[11px] text-amber-400">Whale &ge; 0.50 BTC</span>
+        </div>
+        <div class="flex justify-between text-[11px] text-gray-400 pb-1 border-b border-gray-800 font-mono-num">
+          <span>Side / Time</span>
+          <span>Price</span>
+          <span>Size (BTC)</span>
+        </div>
+        <div id="tradeTape" class="h-56 overflow-y-auto divide-y divide-gray-800/50 text-xs font-mono-num pr-1"></div>
+      </div>
+
+      <!-- Triggered Calls & Paper-Trade Evaluation Log -->
+      <div class="lg:col-span-4 bg-gray-900/90 border border-gray-800 rounded-xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-semibold text-white">Call History (&ge; <span id="logThresholdTitle">85</span>%)</h3>
+            <p class="text-[11px] text-gray-400">Win Rate: <span id="winRateText" class="text-white font-semibold font-mono-num">--</span> (<span id="resolvedCountText">0</span> resolved)</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="forceTestCallBtn" type="button" class="px-2 py-1 text-[11px] rounded bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700 transition" title="Log current bias as paper trade">Log Now</button>
+            <button id="clearLogBtn" type="button" class="px-2 py-1 text-[11px] rounded bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700 transition">Clear</button>
+          </div>
+        </div>
+        <div id="callLogList" class="h-56 overflow-y-auto space-y-2 pr-1 text-xs">
+          <div class="text-gray-500 text-center py-10">No &ge; 85% calls triggered yet in this session.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer Disclaimer -->
+    <footer class="text-center text-[11px] text-gray-500 pt-1 pb-3">
+      Educational order-flow &amp; technical signal monitor only — not financial advice. No algorithm can guarantee future Bitcoin price movements.
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // --- State ---
+      const state = {
+        mode: 'live', // 'live' | 'sim'
+        paused: false,
+        pollMs: 5000,
+        horizonSec: 900,
+        threshold: 85,
+        soundEnabled: false,
+        timerId: null,
+        lastCallTimestamp: 0,
+        price: 47457.08,
+        open24h: 50424.32,
+        candles: [], // { t, c, v }
+        trades: [],  // { id, side, price, size, time }
+        bids: [],    // [price, size]
+        asks: [],    // [price, size]
+        cvd: 0,
+        callLog: [], // { id, dir, confidence, entryPrice, target, stop, timeMs, horizonSec, status, exitPrice }
+        lastSignal: { dir: 'NEUTRAL', confidence: 50, factors: [] },
+        chart: null,
+        audioCtx: null
+      };
+
+      // --- DOM Helpers ---
+      const $ = (id) => document.getElementById(id);
+
+      // --- Seed Initial Grounded Candles (Dec 10, 2026 BTC-USD context) ---
+      function seedInitialData() {
+        const now = Date.now();
+        const basePrices = [
+          48120, 48095, 48040, 47980, 47910, 47865, 47890, 47810, 47740, 47690,
+          47720, 47660, 47610, 47550, 47590, 47520, 47480, 47440, 47495, 47460,
+          47420, 47390, 47435, 47470, 47457.08
+        ];
+        state.candles = basePrices.map((c, idx) => {
+          const o = idx === 0 ? c + 35 : basePrices[idx - 1];
+          const wickPad = 25 + Math.random() * 55;
+          const h = +(Math.max(o, c) + wickPad).toFixed(2);
+          const l = +(Math.min(o, c) - wickPad * 0.85).toFixed(2);
+          return {
+            t: now - (basePrices.length - 1 - idx) * 900000,
+            o: +o.toFixed(2),
+            h,
+            l,
+            c: +c.toFixed(2),
+            v: 12 + Math.random() * 25
+          };
+        });
+        state.price = basePrices[basePrices.length - 1];
+        generateSimulatedBookAndTrades(0);
+      }
+
+      // --- Math & Technical Indicators ---
+      function calcEMA(values, period) {
+        if (!values.length) return [];
+        const k = 2 / (period + 1);
+        const result = [values[0]];
+        for (let i = 1; i < values.length; i++) {
+          result.push(values[i] * k + result[i - 1] * (1 - k));
+        }
+        return result;
+      }
+
+      function calcRSI(values, period = 14) {
+        if (values.length < period + 1) return 50;
+        let gains = 0;
+        let losses = 0;
+        for (let i = values.length - period; i < values.length; i++) {
+          const diff = values[i] - values[i - 1];
+          if (diff >= 0) gains += diff;
+          else losses += Math.abs(diff);
+        }
+        const avgGain = gains / period;
+        const avgLoss = losses / period;
+        if (avgLoss === 0) return 100;
+        const rs = avgGain / avgLoss;
+        return 100 - 100 / (1 + rs);
+      }
+
+      function calcATRProxy(values, period = 10) {
+        if (values.length < 2) return state.price * 0.002;
+        const slice = values.slice(-Math.min(values.length, period + 1));
+        let sum = 0;
+        for (let i = 1; i < slice.length; i++) {
+          sum += Math.abs(slice[i] - slice[i - 1]);
+        }
+        return Math.max(sum / (slice.length - 1), state.price * 0.0008);
+      }
+
+      // --- Sound Alert (Web Audio API) ---
+      function playChime(isUp) {
+        if (!state.soundEnabled) return;
+        try {
+          if (!state.audioCtx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            state.audioCtx = new AudioCtx();
+          }
+          const ctx = state.audioCtx;
+          if (ctx.state === 'suspended') ctx.resume();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          const now = ctx.currentTime;
+          osc.frequency.setValueAtTime(isUp ? 587.33 : 440, now);
+          osc.frequency.exponentialRampToValueAtTime(isUp ? 880 : 329.63, now + 0.18);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.36);
+        } catch (_) { /* ignore audio block */ }
+      }
+
+      // --- Simulated Flow Generator (Fallback / Demo Mode) ---
+      function generateSimulatedBookAndTrades(biasDrift = 0) {
+        const last = state.price;
+        // Occasional micro-regime bias so user can observe both neutral and >=85% calls
+        const cycle = Math.sin(Date.now() / 18000);
+        const drift = biasDrift !== 0 ? biasDrift : cycle * 18 + (Math.random() - 0.5) * 26;
+        const nextPrice = Math.max(1000, +(last + drift).toFixed(2));
+        state.price = nextPrice;
+
+        const now = Date.now();
+        const lastCandle = state.candles[state.candles.length - 1];
+        if (!lastCandle || now - lastCandle.t >= 900000) {
+          const o = lastCandle ? lastCandle.c : nextPrice;
+          state.candles.push({
+            t: now,
+            o,
+            h: Math.max(o, nextPrice),
+            l: Math.min(o, nextPrice),
+            c: nextPrice,
+            v: 10 + Math.random() * 20
+          });
+          if (state.candles.length > 60) state.candles.shift();
+        } else {
+          lastCandle.c = nextPrice;
+          lastCandle.h = Math.max(lastCandle.h, nextPrice);
+          lastCandle.l = Math.min(lastCandle.l, nextPrice);
+        }
+
+        // Order book around nextPrice
+        const spread = +(0.6 + Math.random() * 1.4).toFixed(2);
+        const mid = nextPrice;
+        const buyBias = drift >= 0 ? 1.35 : 0.72;
+        const bids = [];
+        const asks = [];
+        for (let i = 0; i < 15; i++) {
+          const bp = +(mid - spread / 2 - i * (1.5 + Math.random() * 2)).toFixed(2);
+          const ap = +(mid + spread / 2 + i * (1.5 + Math.random() * 2)).toFixed(2);
+          const bs = +(0.15 + Math.random() * 2.2 * buyBias).toFixed(4);
+          const as = +(0.15 + Math.random() * 2.2 / buyBias).toFixed(4);
+          bids.push([bp, bs]);
+          asks.push([ap, as]);
+        }
+        state.bids = bids;
+        state.asks = asks;
+
+        // Generate 20 recent simulated trades
+        const newTrades = [];
+        const buyProb = drift > 8 ? 0.74 : drift < -8 ? 0.26 : 0.5;
+        for (let i = 0; i < 20; i++) {
+          const isBuy = Math.random() < buyProb;
+          const size = +(Math.random() < 0.08 ? 0.55 + Math.random() * 1.4 : 0.01 + Math.random() * 0.28).toFixed(4);
+          const tPrice = +(nextPrice + (Math.random() - 0.5) * spread).toFixed(2);
+          newTrades.push({
+            id: `${now}-${i}`,
+            side: isBuy ? 'buy' : 'sell',
+            price: tPrice,
+            size,
+            time: new Date(now - i * 1100).toLocaleTimeString([], { hour12: false })
+          });
+        }
+        state.trades = newTrades;
+      }
+
+      // --- Live Coinbase Exchange Public REST Polling ---
+      async function fetchCoinbaseData() {
+        const base = 'https://api.exchange.coinbase.com/products/BTC-USD';
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 4500);
+        try {
+          const [tickerRes, tradesRes, bookRes, candlesRes] = await Promise.all([
+            fetch(`${base}/ticker`, { signal: controller.signal }),
+            fetch(`${base}/trades?limit=60`, { signal: controller.signal }),
+            fetch(`${base}/book?level=2`, { signal: controller.signal }),
+            fetch(`${base}/candles?granularity=900`, { signal: controller.signal })
+          ]);
+          clearTimeout(timeout);
+
+          if (!tickerRes.ok || !tradesRes.ok || !bookRes.ok || !candlesRes.ok) {
+            throw new Error('Coinbase API HTTP error');
+          }
+
+          const [ticker, trades, book, candles] = await Promise.all([
+            tickerRes.json(),
+            tradesRes.json(),
+            bookRes.json(),
+            candlesRes.json()
+          ]);
+
+          const livePrice = parseFloat(ticker.price);
+          if (Number.isFinite(livePrice) && livePrice > 0) {
+            state.price = livePrice;
+          }
+
+          if (Array.isArray(candles) && candles.length > 5) {
+            // Coinbase candles: [ time, low, high, open, close, volume ] newest first
+            const sorted = candles
+              .slice(0, 40)
+              .reverse()
+              .map((c) => ({
+                t: c[0] * 1000,
+                l: parseFloat(c[1]),
+                h: parseFloat(c[2]),
+                o: parseFloat(c[3]),
+                c: parseFloat(c[4]),
+                v: parseFloat(c[5])
+              }))
+              .filter((c) => Number.isFinite(c.c) && Number.isFinite(c.o) && Number.isFinite(c.h) && Number.isFinite(c.l));
+            if (sorted.length > 0) {
+              state.candles = sorted;
+              state.open24h = sorted[0].c;
+            }
+          }
+
+          if (Array.isArray(trades) && trades.length > 0) {
+            // Coinbase trade.side is maker side; taker is opposite ('sell' maker => buyer lifted ask)
+            state.trades = trades.slice(0, 50).map((t) => ({
+              id: String(t.trade_id),
+              side: t.side === 'sell' ? 'buy' : 'sell',
+              price: parseFloat(t.price),
+              size: parseFloat(t.size),
+              time: new Date(t.time).toLocaleTimeString([], { hour12: false })
+            }));
+          }
+
+          if (book && Array.isArray(book.bids) && Array.isArray(book.asks)) {
+            state.bids = book.bids.slice(0, 15).map((b) => [parseFloat(b[0]), parseFloat(b[1])]);
+            state.asks = book.asks.slice(0, 15).map((a) => [parseFloat(a[0]), parseFloat(a[1])]);
+          }
+
+          setStatusBadge('live', 'LIVE: Coinbase');
+        } catch (err) {
+          clearTimeout(timeout);
+          // Fallback to simulated flow so app stays live and responsive
+          generateSimulatedBookAndTrades();
+          setStatusBadge('fallback', 'SIMULATED (API Fallback)');
+        }
+      }
+
+      function setStatusBadge(kind, text) {
+        const badge = $('dataSourceBadge');
+        const dot = $('statusDot');
+        const label = $('statusText');
+        if (!badge || !dot || !label) return;
+        label.textContent = text;
+        if (kind === 'live') {
+          badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
+        } else if (kind === 'sim') {
+          badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-cyan-500/15 text-cyan-300 border border-cyan-500/30';
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse';
+        } else {
+          badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30';
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
+        }
+      }
+
+      // --- Confidence & Next-Market Prediction Engine ---
+      function computeFlowAndSignals() {
+        const closes = state.candles.map((c) => c.c);
+        const ema9Arr = calcEMA(closes, 9);
+        const ema21Arr = calcEMA(closes, 21);
+        const ema9 = ema9Arr[ema9Arr.length - 1] || state.price;
+        const ema21 = ema21Arr[ema21Arr.length - 1] || state.price;
+        const prevEma9 = ema9Arr[ema9Arr.length - 2] || ema9;
+        const rsi = calcRSI(closes, 14);
+        const atr = calcATRProxy(closes, 10);
+
+        // 1. Trade flow (Buy vs Sell volume)
+        let buyVol = 0;
+        let sellVol = 0;
+        for (const t of state.trades) {
+          if (t.side === 'buy') buyVol += t.size;
+          else sellVol += t.size;
+        }
+        const totalTradeVol = buyVol + sellVol;
+        const buyRatio = totalTradeVol > 0 ? buyVol / totalTradeVol : 0.5;
+        const tradeDelta = buyVol - sellVol;
+        state.cvd = +(state.cvd + tradeDelta * 0.1).toFixed(3);
+
+        // Score -1 to +1
+        const fTrade = Math.max(-1, Math.min(1, (buyRatio - 0.5) * 2.6));
+
+        // 2. Order book depth imbalance
+        const bidVol = state.bids.reduce((acc, b) => acc + (b[1] || 0), 0);
+        const askVol = state.asks.reduce((acc, a) => acc + (a[1] || 0), 0);
+        const totalBook = bidVol + askVol;
+        const bookRatio = totalBook > 0 ? bidVol / totalBook : 0.5;
+        const fBook = Math.max(-1, Math.min(1, (bookRatio - 0.5) * 2.4));
+
+        // 3. EMA 9 vs EMA 21 & slope
+        const emaGapPct = ema21 > 0 ? ((ema9 - ema21) / ema21) * 100 : 0;
+        const emaSlope = ema9 - prevEma9;
+        const fEma = Math.max(-1, Math.min(1, emaGapPct * 4 + (emaSlope >= 0 ? 0.25 : -0.25)));
+
+        // 4. RSI momentum
+        let fRsi = 0;
+        if (rsi > 55 && rsi < 75) fRsi = (rsi - 50) / 25;
+        else if (rsi < 45 && rsi > 25) fRsi = (rsi - 50) / 25;
+        else if (rsi >= 75) fRsi = -0.5; // overbought risk
+        else if (rsi <= 25) fRsi = 0.5;  // oversold bounce
+
+        // 5. Short-term price velocity
+        const recentRef = closes[Math.max(0, closes.length - 4)] || state.price;
+        const velPct = recentRef > 0 ? ((state.price - recentRef) / recentRef) * 100 : 0;
+        const fVel = Math.max(-1, Math.min(1, velPct * 3));
+
+        // Weighted composite (-1 to +1)
+        const composite = fTrade * 0.30 + fBook * 0.20 + fEma * 0.25 + fRsi * 0.15 + fVel * 0.10;
+        const rawConfidence = Math.round(50 + Math.abs(composite) * 50);
+        const confidence = Math.max(50, Math.min(99, rawConfidence));
+
+        let dir = 'NEUTRAL';
+        if (composite > 0.08) dir = 'UP';
+        else if (composite < -0.08) dir = 'DOWN';
+
+        // Dynamic 15m Support & Resistance (changes per 15m market window & order-book walls)
+        const recentWindow = closes.slice(-12);
+        const swingHigh = recentWindow.length ? Math.max(...recentWindow) : state.price + atr * 2;
+        const swingLow = recentWindow.length ? Math.min(...recentWindow) : state.price - atr * 2;
+        const heaviestAsk = state.asks.length
+          ? state.asks.reduce((best, cur) => (cur[1] > best[1] ? cur : best), state.asks[0])[0]
+          : state.price + atr;
+        const heaviestBid = state.bids.length
+          ? state.bids.reduce((best, cur) => (cur[1] > best[1] ? cur : best), state.bids[0])[0]
+          : state.price - atr;
+        const resistance = Math.max(state.price + atr * 0.35, (swingHigh * 0.55 + heaviestAsk * 0.45));
+        const support = Math.min(state.price - atr * 0.35, (swingLow * 0.55 + heaviestBid * 0.45));
+
+        const moveDist = atr * 1.8;
+        const target = dir === 'DOWN' ? state.price - moveDist : state.price + moveDist;
+        const stop = dir === 'DOWN' ? state.price + moveDist * 0.65 : state.price - moveDist * 0.65;
+
+        // Flip Risk (0-100%): probability current 15m bias reverses before window close
+        // 1. Counter-wall liquidity risk (30%)
+        const counterBookRisk = dir === 'UP'
+          ? Math.max(0, Math.min(1, (1 - bookRatio) * 1.4))
+          : dir === 'DOWN'
+          ? Math.max(0, Math.min(1, bookRatio * 1.4))
+          : 0.65;
+        // 2. Trade-flow divergence & RSI exhaustion (30%)
+        const flowDiv = dir === 'UP'
+          ? Math.max(0, 0.55 - buyRatio) * 1.8
+          : dir === 'DOWN'
+          ? Math.max(0, buyRatio - 0.45) * 1.8
+          : 0.5;
+        const rsiExhaust = (dir === 'UP' && rsi > 70) ? (rsi - 70) / 30 : (dir === 'DOWN' && rsi < 30) ? (30 - rsi) / 30 : 0;
+        const flowExhaustRisk = Math.min(1, flowDiv + rsiExhaust * 0.65);
+        // 3. Proximity to Dynamic Resistance (for UP) or Support (for DOWN) (25%)
+        const distToBarrier = dir === 'UP'
+          ? Math.max(0, resistance - state.price)
+          : dir === 'DOWN'
+          ? Math.max(0, state.price - support)
+          : atr;
+        const barrierRisk = Math.max(0, Math.min(1, 1 - distToBarrier / (atr * 1.8)));
+        // 4. 15m choppiness / spread instability (15%)
+        const bestB = state.bids[0] ? state.bids[0][0] : state.price;
+        const bestA = state.asks[0] ? state.asks[0][0] : state.price;
+        const spreadPct = state.price > 0 ? ((bestA - bestB) / state.price) * 100 : 0;
+        const netMove = recentWindow.length > 1 ? Math.abs(recentWindow[recentWindow.length - 1] - recentWindow[0]) : 0;
+        let pathLen = 0;
+        for (let i = 1; i < recentWindow.length; i++) pathLen += Math.abs(recentWindow[i] - recentWindow[i - 1]);
+        const chopRatio = pathLen > 0 ? 1 - Math.min(1, netMove / pathLen) : 0.5;
+        const instabilityRisk = Math.min(1, chopRatio * 0.8 + Math.min(0.2, spreadPct * 2));
+
+        const flipRisk = Math.max(5, Math.min(95, Math.round(
+          (counterBookRisk * 0.30 + flowExhaustRisk * 0.30 + barrierRisk * 0.25 + instabilityRisk * 0.15) * 100
+        )));
+
+        let flipReason = 'Order flow & 15m EMA structure are aligned.';
+        if (barrierRisk > 0.65) {
+          flipReason = dir === 'UP'
+            ? 'Price is testing 15m dynamic resistance — rejection risk elevated.'
+            : 'Price is sitting on 15m dynamic support — bounce risk elevated.';
+        } else if (flowExhaustRisk > 0.55) {
+          flipReason = 'Trade tape diverging from trend or RSI nearing exhaustion.';
+        } else if (counterBookRisk > 0.60) {
+          flipReason = dir === 'UP'
+            ? 'Heavy ask wall stacked above price could cap upside.'
+            : 'Heavy bid wall stacked below price could absorb selling.';
+        } else if (instabilityRisk > 0.65) {
+          flipReason = 'Choppy 15m candle structure increases whipsaw risk.';
+        }
+
+        state.lastSignal = {
+          dir,
+          confidence,
+          flipRisk,
+          flipReason,
+          resistance,
+          support,
+          buyVol,
+          sellVol,
+          buyRatio,
+          bidVol,
+          askVol,
+          bookRatio,
+          rsi,
+          ema9,
+          ema21,
+          ema9Arr,
+          ema21Arr,
+          target,
+          stop,
+          factors: [
+            { name: 'Trade Flow (Buy/Sell)', weight: '30%', score: fTrade },
+            { name: 'Order Book Depth', weight: '20%', score: fBook },
+            { name: 'EMA 9/21 Trend', weight: '25%', score: fEma },
+            { name: 'RSI-14 Momentum', weight: '15%', score: fRsi },
+            { name: 'Short-Term Velocity', weight: '10%', score: fVel }
+          ]
+        };
+
+        // Trigger high-confidence call if >= threshold and cooldown (15s) passed
+        const now = Date.now();
+        if (dir !== 'NEUTRAL' && confidence >= state.threshold && now - state.lastCallTimestamp > 15000) {
+          state.lastCallTimestamp = now;
+          recordCall(dir, confidence, state.price, target, stop, flipRisk);
+          playChime(dir === 'UP');
+        }
+
+        evaluatePendingCalls();
+      }
+
+      function recordCall(dir, confidence, entryPrice, target, stop, flipRisk = 25) {
+        state.callLog.unshift({
+          id: Date.now(),
+          dir,
+          confidence,
+          flipRisk,
+          entryPrice,
+          target,
+          stop,
+          timeMs: Date.now(),
+          timeStr: new Date().toLocaleTimeString([], { hour12: false }),
+          horizonSec: state.horizonSec,
+          status: 'PENDING',
+          exitPrice: null
+        });
+        if (state.callLog.length > 30) state.callLog.pop();
+      }
+
+      function evaluatePendingCalls() {
+        const now = Date.now();
+        for (const item of state.callLog) {
+          if (item.status === 'PENDING' && now - item.timeMs >= item.horizonSec * 1000) {
+            item.exitPrice = state.price;
+            if (item.dir === 'UP') {
+              item.status = state.price >= item.entryPrice ? 'WIN' : 'LOSS';
+            } else {
+              item.status = state.price <= item.entryPrice ? 'WIN' : 'LOSS';
+            }
+          }
+        }
+      }
+
+      // --- Render UI ---
+      function renderAll() {
+        const sig = state.lastSignal;
+        const fmtUsd = (v) => '$' + Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+        $('btcPrice').textContent = fmtUsd(state.price);
+        const chgPct = state.open24h > 0 ? ((state.price - state.open24h) / state.open24h) * 100 : 0;
+        const chgEl = $('btcChange');
+        chgEl.textContent = `${chgPct >= 0 ? '+' : ''}${chgPct.toFixed(2)}%`;
+        chgEl.className = `text-sm font-semibold font-mono-num px-2 py-0.5 rounded ${chgPct >= 0 ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'}`;
+
+        $('lastUpdated').textContent = new Date().toLocaleTimeString([], { hour12: false });
+
+        const bestBid = state.bids[0] ? state.bids[0][0] : state.price;
+        const bestAsk = state.asks[0] ? state.asks[0][0] : state.price;
+        const spread = Math.max(0, bestAsk - bestBid);
+        $('spreadValue').textContent = fmtUsd(spread);
+        $('rsiValue').textContent = sig.rsi.toFixed(1);
+        $('rsiValue').className = `text-sm font-semibold font-mono-num ${sig.rsi >= 60 ? 'text-emerald-400' : sig.rsi <= 40 ? 'text-rose-400' : 'text-amber-400'}`;
+
+        const emaBull = sig.ema9 >= sig.ema21;
+        $('emaBiasValue').textContent = emaBull ? 'Bullish' : 'Bearish';
+        $('emaBiasValue').className = `text-sm font-semibold font-mono-num ${emaBull ? 'text-emerald-400' : 'text-rose-400'}`;
+
+        // Signal Card
+        const isHighConf = sig.confidence >= state.threshold && sig.dir !== 'NEUTRAL';
+        const card = $('signalCard');
+        const iconWrap = $('signalIconWrap');
+        const headline = $('signalHeadline');
+        const bar = $('confidenceBar');
+        const subtext = $('signalSubtext');
+
+        $('confidencePct').textContent = `${sig.confidence}%`;
+        bar.style.width = `${sig.confidence}%`;
+        $('thresholdMarker').style.left = `${state.threshold}%`;
+        $('thresholdBadge').textContent = `Min Threshold: ${state.threshold}%`;
+        $('thresholdLabel').textContent = `${state.threshold}%`;
+        $('logThresholdTitle').textContent = String(state.threshold);
+
+        if (isHighConf && sig.dir === 'UP') {
+          card.className = 'lg:col-span-7 bg-emerald-950/30 border border-emerald-500/60 rounded-xl p-4 flex flex-col justify-between gap-3 transition-all duration-300 call-glow-up';
+          iconWrap.className = 'w-12 h-12 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0';
+          iconWrap.innerHTML = '<i data-lucide="trending-up" class="w-6 h-6 text-emerald-400"></i>';
+          headline.textContent = 'CALL: UP (Bullish Flow)';
+          headline.className = 'text-xl sm:text-2xl font-bold text-emerald-400 mt-0.5';
+          bar.className = 'h-full bg-emerald-400 transition-all duration-500 rounded-full';
+          subtext.textContent = `Strong buyer pressure (${(sig.buyRatio * 100).toFixed(0)}%) & upward momentum exceed ${state.threshold}% threshold.`;
+        } else if (isHighConf && sig.dir === 'DOWN') {
+          card.className = 'lg:col-span-7 bg-rose-950/30 border border-rose-500/60 rounded-xl p-4 flex flex-col justify-between gap-3 transition-all duration-300 call-glow-down';
+          iconWrap.className = 'w-12 h-12 rounded-xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center shrink-0';
+          iconWrap.innerHTML = '<i data-lucide="trending-down" class="w-6 h-6 text-rose-400"></i>';
+          headline.textContent = 'CALL: DOWN (Bearish Flow)';
+          headline.className = 'text-xl sm:text-2xl font-bold text-rose-400 mt-0.5';
+          bar.className = 'h-full bg-rose-400 transition-all duration-500 rounded-full';
+          subtext.textContent = `Heavy seller pressure (${((1 - sig.buyRatio) * 100).toFixed(0)}%) & downward momentum exceed ${state.threshold}% threshold.`;
+        } else {
+          card.className = 'lg:col-span-7 bg-gray-900/90 border border-gray-800 rounded-xl p-4 flex flex-col justify-between gap-3 transition-all duration-300';
+          iconWrap.className = 'w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0';
+          iconWrap.innerHTML = '<i data-lucide="radar" class="w-6 h-6 text-amber-400"></i>';
+          const leanText = sig.dir === 'UP' ? 'Leaning UP' : sig.dir === 'DOWN' ? 'Leaning DOWN' : 'Neutral';
+          headline.textContent = `WAIT — ${leanText} (${sig.confidence}%)`;
+          headline.className = 'text-xl sm:text-2xl font-bold text-amber-300 mt-0.5';
+          bar.className = 'h-full bg-amber-400 transition-all duration-500 rounded-full';
+          subtext.textContent = `Below ${state.threshold}% call threshold. Watching buyers vs. sellers for cleaner alignment.`;
+        }
+
+        // Buyers vs Sellers
+        const buyPct = Math.round(sig.buyRatio * 100);
+        const sellPct = 100 - buyPct;
+        $('buyPct').textContent = `${buyPct}%`;
+        $('sellPct').textContent = `${sellPct}%`;
+        $('buyBar').style.width = `${buyPct}%`;
+        $('buyVolText').textContent = `${sig.buyVol.toFixed(2)} BTC`;
+        $('sellVolText').textContent = `${sig.sellVol.toFixed(2)} BTC`;
+        $('cvdBadge').textContent = `CVD: ${state.cvd >= 0 ? '+' : ''}${state.cvd.toFixed(2)} BTC`;
+        $('cvdBadge').className = `text-xs font-mono-num px-2 py-0.5 rounded ${state.cvd >= 0 ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'}`;
+
+        const bookPct = Math.round(sig.bookRatio * 100);
+        $('bidBookBar').style.width = `${bookPct}%`;
+        const imb = bookPct - 50;
+        $('bookImbalanceText').textContent = `${imb >= 0 ? '+' : ''}${imb}% ${imb >= 0 ? 'Bid' : 'Ask'}`;
+        $('bidDepthText').textContent = `${sig.bidVol.toFixed(2)} BTC`;
+        $('askDepthText').textContent = `${sig.askVol.toFixed(2)} BTC`;
+
+        // Next 15m Market Prediction + Flip Risk + Dynamic S/R
+        $('horizonBadge').textContent = '15m Window';
+        $('targetPrice').textContent = fmtUsd(sig.target);
+        $('targetPrice').className = `text-sm font-bold font-mono-num ${sig.dir === 'DOWN' ? 'text-rose-400' : 'text-emerald-400'}`;
+        $('stopPrice').textContent = fmtUsd(sig.stop);
+        $('resistancePrice').textContent = fmtUsd(sig.resistance);
+        $('supportPrice').textContent = fmtUsd(sig.support);
+
+        const fr = sig.flipRisk;
+        const frLabel = fr < 25 ? 'LOW' : fr <= 50 ? 'MODERATE' : 'HIGH';
+        const frColor = fr < 25 ? 'bg-emerald-400' : fr <= 50 ? 'bg-amber-400' : 'bg-rose-500';
+        const frBadgeClass = fr < 25
+          ? 'bg-emerald-500/15 text-emerald-400'
+          : fr <= 50
+          ? 'bg-amber-500/15 text-amber-300'
+          : 'bg-rose-500/15 text-rose-400';
+        $('flipRiskBadge').textContent = `${fr}% · ${frLabel}`;
+        $('flipRiskBadge').className = `text-xs font-bold font-mono-num px-2 py-0.5 rounded ${frBadgeClass}`;
+        $('flipRiskBar').style.width = `${fr}%`;
+        $('flipRiskBar').className = `h-full ${frColor} transition-all duration-500 rounded-full`;
+        $('flipRiskReason').textContent = sig.flipReason;
+
+        $('factorBreakdown').innerHTML = sig.factors.map((f) => {
+          const pct = Math.round(((f.score + 1) / 2) * 100);
+          const color = f.score >= 0.15 ? 'bg-emerald-400' : f.score <= -0.15 ? 'bg-rose-400' : 'bg-amber-400';
+          const labelColor = f.score >= 0.15 ? 'text-emerald-400' : f.score <= -0.15 ? 'text-rose-400' : 'text-gray-400';
+          const dirLabel = f.score >= 0.15 ? 'Bull' : f.score <= -0.15 ? 'Bear' : 'Flat';
+          return `
+            <div>
+              <div class="flex justify-between text-[11px] mb-0.5">
+                <span class="text-gray-300">${f.name} <span class="text-gray-500">(${f.weight})</span></span>
+                <span class="font-mono-num ${labelColor}">${dirLabel}</span>
+              </div>
+              <div class="w-full h-1.5 bg-gray-950 rounded-full overflow-hidden">
+                <div class="h-full ${color} rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+              </div>
+            </div>`;
+        }).join('');
+
+        // Order Book Top 6
+        $('bidsList').innerHTML = state.bids.slice(0, 6).map(([p, s]) => `
+          <div class="flex justify-between py-1">
+            <span class="text-gray-300">${s.toFixed(3)}</span>
+            <span class="text-emerald-400">${p.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+          </div>`).join('');
+
+        $('asksList').innerHTML = state.asks.slice(0, 6).map(([p, s]) => `
+          <div class="flex justify-between py-1">
+            <span class="text-rose-400">${p.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+            <span class="text-gray-300">${s.toFixed(3)}</span>
+          </div>`).join('');
+
+        // Live Trade Tape
+        $('tradeTape').innerHTML = state.trades.slice(0, 25).map((t) => {
+          const isBuy = t.side === 'buy';
+          const isWhale = t.size >= 0.5;
+          return `
+            <div class="flex justify-between items-center py-1.5 ${isWhale ? 'bg-amber-500/10 px-1 rounded' : ''}">
+              <span class="${isBuy ? 'text-emerald-400' : 'text-rose-400'} font-semibold">
+                ${isBuy ? 'BUY' : 'SELL'} <span class="text-gray-500 font-normal">${t.time}</span>
+              </span>
+              <span class="text-gray-200">${t.price.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+              <span class="${isWhale ? 'text-amber-300 font-bold' : 'text-gray-300'}">${t.size.toFixed(4)}</span>
+            </div>`;
+        }).join('');
+
+        // Call History
+        renderCallLog();
+        renderChart();
+
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function renderCallLog() {
+        const resolved = state.callLog.filter((c) => c.status !== 'PENDING');
+        const wins = resolved.filter((c) => c.status === 'WIN').length;
+        $('resolvedCountText').textContent = String(resolved.length);
+        $('winRateText').textContent = resolved.length > 0 ? `${Math.round((wins / resolved.length) * 100)}%` : '--';
+
+        if (state.callLog.length === 0) {
+          $('callLogList').innerHTML = `<div class="text-gray-500 text-center py-10">No &ge; ${state.threshold}% calls triggered yet in this session.</div>`;
+          return;
+        }
+
+        $('callLogList').innerHTML = state.callLog.map((c) => {
+          const isUp = c.dir === 'UP';
+          const badge = c.status === 'WIN'
+            ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-semibold">WIN</span>'
+            : c.status === 'LOSS'
+            ? '<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-400 font-semibold">LOSS</span>'
+            : '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold">ACTIVE</span>';
+          return `
+            <div class="bg-gray-950 border border-gray-800 rounded-lg p-2.5 flex items-center justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-bold ${isUp ? 'text-emerald-400' : 'text-rose-400'}">${c.dir}</span>
+                  <span class="font-mono-num text-cyan-300">${c.confidence}%</span>
+                  <span class="text-[10px] font-mono-num text-amber-300/90">Flip: ${c.flipRisk ?? 25}%</span>
+                  <span class="text-gray-500 font-mono-num">${c.timeStr}</span>
+                </div>
+                <div class="text-[11px] text-gray-400 font-mono-num mt-0.5">
+                  Entry: $${c.entryPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })} &rarr; Target: $${c.target.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                </div>
+              </div>
+              <div class="text-right shrink-0">${badge}</div>
+            </div>`;
+        }).join('');
+      }
+
+      // --- Chart.js Candlestick + EMA + Dynamic S/R Plugin ---
+      const candlestickPlugin = {
+        id: 'candlestickOverlay',
+        beforeDatasetsDraw(chart) {
+          const candles = state.candles;
+          if (!candles || !candles.length) return;
+          const { ctx, chartArea, scales: { x, y } } = chart;
+          if (!chartArea || !x || !y) return;
+
+          ctx.save();
+          // Draw Dynamic Resistance & Support dashed lines
+          const sig = state.lastSignal;
+          if (sig && Number.isFinite(sig.resistance) && Number.isFinite(sig.support)) {
+            const drawLevel = (price, color, label) => {
+              const py = y.getPixelForValue(price);
+              if (py < chartArea.top || py > chartArea.bottom) return;
+              ctx.save();
+              ctx.strokeStyle = color;
+              ctx.lineWidth = 1;
+              ctx.setLineDash([4, 4]);
+              ctx.beginPath();
+              ctx.moveTo(chartArea.left, py);
+              ctx.lineTo(chartArea.right, py);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.fillStyle = color;
+              ctx.font = '600 10px JetBrains Mono, monospace';
+              ctx.fillText(label, chartArea.left + 6, Math.max(chartArea.top + 11, py - 4));
+              ctx.restore();
+            };
+            drawLevel(sig.resistance, 'rgba(251, 113, 133, 0.65)', 'RES $' + sig.resistance.toFixed(0));
+            drawLevel(sig.support, 'rgba(52, 211, 153, 0.65)', 'SUP $' + sig.support.toFixed(0));
+          }
+
+          // Draw Candlesticks
+          const count = candles.length;
+          const step = (chartArea.right - chartArea.left) / Math.max(1, count);
+          const bodyWidth = Math.max(4, Math.min(14, step * 0.62));
+
+          candles.forEach((c, i) => {
+            const xPos = x.getPixelForValue(i);
+            const yOpen = y.getPixelForValue(c.o);
+            const yClose = y.getPixelForValue(c.c);
+            const yHigh = y.getPixelForValue(c.h);
+            const yLow = y.getPixelForValue(c.l);
+            const isBull = c.c >= c.o;
+            const color = isBull ? '#10b981' : '#f43f5e';
+
+            // Wick
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(xPos, yHigh);
+            ctx.lineTo(xPos, yLow);
+            ctx.stroke();
+
+            // Body
+            const top = Math.min(yOpen, yClose);
+            const height = Math.max(2, Math.abs(yClose - yOpen));
+            ctx.fillStyle = color;
+            ctx.fillRect(xPos - bodyWidth / 2, top, bodyWidth, height);
+          });
+
+          ctx.restore();
+        }
+      };
+
+      function renderChart() {
+        const canvas = $('priceChart');
+        if (!canvas || typeof Chart === 'undefined') return;
+        const labels = state.candles.map((c) => new Date(c.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }));
+        const prices = state.candles.map((c) => c.c);
+        const ema9 = state.lastSignal.ema9Arr || [];
+        const ema21 = state.lastSignal.ema21Arr || [];
+
+        const lows = state.candles.map((c) => c.l);
+        const highs = state.candles.map((c) => c.h);
+        const minY = Math.min(...lows, ...(ema9.length ? ema9 : lows), ...(ema21.length ? ema21 : lows));
+        const maxY = Math.max(...highs, ...(ema9.length ? ema9 : highs), ...(ema21.length ? ema21 : highs));
+        const pad = Math.max(25, (maxY - minY) * 0.1);
+
+        if (!state.chart) {
+          state.chart = new Chart(canvas.getContext('2d'), {
+            type: 'line',
+            plugins: [candlestickPlugin],
+            data: {
+              labels,
+              datasets: [
+                {
+                  label: 'Candle',
+                  data: prices,
+                  borderColor: 'transparent',
+                  backgroundColor: 'transparent',
+                  borderWidth: 0,
+                  pointRadius: 0
+                },
+                {
+                  label: 'EMA 9',
+                  data: ema9,
+                  borderColor: '#fbbf24',
+                  borderWidth: 1.5,
+                  pointRadius: 0,
+                  tension: 0.25
+                },
+                {
+                  label: 'EMA 21',
+                  data: ema21,
+                  borderColor: '#a855f7',
+                  borderWidth: 1.5,
+                  pointRadius: 0,
+                  borderDash: [4, 4],
+                  tension: 0.25
+                }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              animation: false,
+              interaction: { mode: 'index', intersect: false },
+              plugins: {
+                legend: { display: false },
+                tooltip: {
+                  backgroundColor: '#111827',
+                  borderColor: '#374151',
+                  borderWidth: 1,
+                  titleColor: '#e5e7eb',
+                  bodyColor: '#d1d5db',
+                  callbacks: {
+                    label: (ctx) => {
+                      if (ctx.datasetIndex === 0) {
+                        const c = state.candles[ctx.dataIndex];
+                        if (!c) return '';
+                        return `O: $${c.o.toFixed(2)}  H: $${c.h.toFixed(2)}  L: $${c.l.toFixed(2)}  C: $${c.c.toFixed(2)}`;
+                      }
+                      return `${ctx.dataset.label}: $${Number(ctx.parsed.y).toFixed(2)}`;
+                    }
+                  }
+                }
+              },
+              scales: {
+                x: {
+                  ticks: { color: '#6b7280', maxTicksLimit: 8, font: { size: 10 } },
+                  grid: { color: 'rgba(31, 41, 55, 0.5)' }
+                },
+                y: {
+                  suggestedMin: minY - pad,
+                  suggestedMax: maxY + pad,
+                  ticks: {
+                    color: '#9ca3af',
+                    font: { size: 10 },
+                    callback: (v) => '$' + Number(v).toLocaleString()
+                  },
+                  grid: { color: 'rgba(31, 41, 55, 0.5)' }
+                }
+              }
+            }
+          });
+        } else {
+          state.chart.data.labels = labels;
+          state.chart.data.datasets[0].data = prices;
+          state.chart.data.datasets[1].data = ema9;
+          state.chart.data.datasets[2].data = ema21;
+          state.chart.options.scales.y.suggestedMin = minY - pad;
+          state.chart.options.scales.y.suggestedMax = maxY + pad;
+          state.chart.update('none');
+        }
+      }
+
+      // --- Polling Loop ---
+      async function runCycle() {
+        if (state.paused) return;
+        if (state.mode === 'live') {
+          await fetchCoinbaseData();
+        } else {
+          generateSimulatedBookAndTrades();
+          setStatusBadge('sim', 'SIMULATED FLOW');
+        }
+        computeFlowAndSignals();
+        renderAll();
+      }
+
+      function restartTimer() {
+        if (state.timerId) {
+          clearInterval(state.timerId);
+          state.timerId = null;
+        }
+        if (!state.paused) {
+          state.timerId = setInterval(runCycle, state.pollMs);
+        }
+      }
+
+      // --- Event Listeners ---
+      function bindEvents() {
+        $('modeLiveBtn').addEventListener('click', () => {
+          state.mode = 'live';
+          $('modeLiveBtn').className = 'px-2.5 py-1.5 text-xs font-medium rounded-md transition bg-cyan-600 text-white';
+          $('modeSimBtn').className = 'px-2.5 py-1.5 text-xs font-medium rounded-md transition text-gray-400 hover:text-white';
+          runCycle();
+        });
+
+        $('modeSimBtn').addEventListener('click', () => {
+          state.mode = 'sim';
+          $('modeSimBtn').className = 'px-2.5 py-1.5 text-xs font-medium rounded-md transition bg-cyan-600 text-white';
+          $('modeLiveBtn').className = 'px-2.5 py-1.5 text-xs font-medium rounded-md transition text-gray-400 hover:text-white';
+          runCycle();
+        });
+
+        $('pollIntervalSelect').addEventListener('change', (e) => {
+          state.pollMs = Number(e.target.value) || 5000;
+          restartTimer();
+        });
+
+
+
+        $('thresholdSlider').addEventListener('input', (e) => {
+          state.threshold = Number(e.target.value) || 85;
+          renderAll();
+        });
+
+        $('pauseBtn').addEventListener('click', () => {
+          state.paused = !state.paused;
+          const btn = $('pauseBtn');
+          if (state.paused) {
+            btn.innerHTML = '<i data-lucide="play" class="w-3.5 h-3.5"></i><span>Resume</span>';
+          } else {
+            btn.innerHTML = '<i data-lucide="pause" class="w-3.5 h-3.5"></i><span>Pause</span>';
+            runCycle();
+          }
+          restartTimer();
+          if (window.lucide) window.lucide.createIcons();
+        });
+
+        $('soundBtn').addEventListener('click', () => {
+          state.soundEnabled = !state.soundEnabled;
+          const btn = $('soundBtn');
+          if (state.soundEnabled) {
+            btn.innerHTML = '<i data-lucide="volume-2" class="w-3.5 h-3.5 text-cyan-400"></i><span class="text-cyan-300">Chime On</span>';
+            playChime(true);
+          } else {
+            btn.innerHTML = '<i data-lucide="volume-x" class="w-3.5 h-3.5"></i><span>Muted</span>';
+          }
+          if (window.lucide) window.lucide.createIcons();
+        });
+
+        $('refreshNowBtn').addEventListener('click', () => {
+          runCycle();
+        });
+
+        $('forceTestCallBtn').addEventListener('click', () => {
+          const sig = state.lastSignal;
+          const dir = sig.dir === 'NEUTRAL' ? 'UP' : sig.dir;
+          recordCall(dir, sig.confidence, state.price, sig.target, sig.stop, sig.flipRisk);
+          renderAll();
+        });
+
+        $('clearLogBtn').addEventListener('click', () => {
+          state.callLog = [];
+          renderAll();
+        });
+      }
+
+      // --- Init ---
+      window.addEventListener('DOMContentLoaded', () => {
+        seedInitialData();
+        computeFlowAndSignals();
+        bindEvents();
+        renderAll();
+        runCycle();
+        restartTimer();
+      });
+    })();
+  </script>
+</body>
+</html>
